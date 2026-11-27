@@ -121,7 +121,7 @@ async function carregarEstacionamentos() {
         console.error("Erro ao carregar estacionamentos:", erro);
 
         document.getElementById("listaEstacionamentos").innerHTML =
-            "<p>Não foi possível carregar os estacionamentos.</p>";
+            "<p>NÃ£o foi possÃ­vel carregar os estacionamentos.</p>";
     }
 }
 
@@ -157,7 +157,7 @@ function iniciarMapa() {
                 <strong>${estacionamento.nome}</strong><br>
                 ${estacionamento.endereco}<br>
                 R$ ${preco.toFixed(2)} por hora<br>
-                Vagas disponíveis: ${estacionamento.vagas}
+                Vagas disponÃ­veis: ${estacionamento.vagas}
             `);
 
             new Marker()
@@ -186,7 +186,7 @@ function mostrarEstacionamentos() {
         cartao.innerHTML = `
             <h3>${estacionamento.nome}</h3>
 
-            <p>📍 ${estacionamento.endereco}</p>
+            <p>ðŸ“ ${estacionamento.endereco}</p>
 
             <p class="preco">
                 R$ ${estacionamento.preco.toFixed(2)}
@@ -194,7 +194,7 @@ function mostrarEstacionamentos() {
             </p>
 
             <p class="vagas">
-                ${estacionamento.vagas} vagas disponíveis
+                ${estacionamento.vagas} vagas disponÃ­veis
             </p>
 
             <button
@@ -241,21 +241,21 @@ async function reservarVaga(id) {
     );
 
     if (!estacionamento || estacionamento.vagas <= 0) {
-        alert("Não existem vagas disponíveis neste estacionamento.");
+        alert("NÃ£o existem vagas disponÃ­veis neste estacionamento.");
         return;
     }
 
     const data = prompt("Informe a data da reserva (AAAA-MM-DD):");
     if (data === null || data.trim() === "") return;
 
-    const chegada = prompt("Informe o horário de chegada (HH:MM):");
+    const chegada = prompt("Informe o horÃ¡rio de chegada (HH:MM):");
     if (chegada === null || chegada.trim() === "") return;
 
-    const saida = prompt("Informe o horário de saída (HH:MM):");
+    const saida = prompt("Informe o horÃ¡rio de saÃ­da (HH:MM):");
     if (saida === null || saida.trim() === "") return;
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
-        alert("Data inválida. Utilize AAAA-MM-DD.");
+        alert("Data invÃ¡lida. Utilize AAAA-MM-DD.");
         return;
     }
 
@@ -265,14 +265,14 @@ async function reservarVaga(id) {
         Number.isNaN(dataReserva.getTime()) ||
         dataReserva.toISOString().slice(0, 10) !== data
     ) {
-        alert("Informe uma data válida.");
+        alert("Informe uma data vÃ¡lida.");
         return;
     }
 
     const formatoHora = /^([01]\d|2[0-3]):[0-5]\d$/;
 
     if (!formatoHora.test(chegada) || !formatoHora.test(saida)) {
-        alert("Informe horários válidos no formato HH:MM.");
+        alert("Informe horÃ¡rios vÃ¡lidos no formato HH:MM.");
         return;
     }
 
@@ -280,7 +280,7 @@ async function reservarVaga(id) {
     const fim = new Date(`${data}T${saida}:00`);
 
     if (fim <= inicio) {
-        alert("O horário de saída deve ser posterior à chegada.");
+        alert("O horÃ¡rio de saÃ­da deve ser posterior Ã  chegada.");
         return;
     }
 
@@ -303,13 +303,13 @@ async function reservarVaga(id) {
 
         if (!resposta.ok) {
             throw new Error(
-                resultado.erro || "Não foi possível realizar a reserva."
+                resultado.erro || "NÃ£o foi possÃ­vel realizar a reserva."
             );
         }
 
         const dadosReserva = resultado.reserva;
 
-        // 2. Atualizar informações locais
+        // 2. Atualizar informaÃ§Ãµes locais
         const reserva = {
             id: dadosReserva.id,
             estacionamentoId: id,
@@ -350,22 +350,22 @@ async function reservarVaga(id) {
 
         if (!respostaPagamento.ok) {
             throw new Error(
-                pagamento.erro || "Não foi possível iniciar o pagamento."
+                pagamento.erro || "NÃ£o foi possÃ­vel iniciar o pagamento."
             );
         }
 
         if (!pagamento.checkout_url) {
-            throw new Error("O Mercado Pago não retornou o link de pagamento.");
+            throw new Error("O Mercado Pago nÃ£o retornou o link de pagamento.");
         }
 
         // 4. Redirecionar para o Checkout Pro
-        alert("Reserva criada! Você será encaminhado para o pagamento.");
+        alert("Reserva criada! VocÃª serÃ¡ encaminhado para o pagamento.");
 
         window.location.href = pagamento.checkout_url;
 
     } catch (erro) {
         console.error("Erro ao realizar reserva:", erro);
-        alert(erro.message || "Não foi possível concluir a operação.");
+        alert(erro.message || "NÃ£o foi possÃ­vel concluir a operaÃ§Ã£o.");
     }
 }
 
@@ -379,7 +379,7 @@ function mostrarReservas() {
     let lista = document.getElementById("listaReservas");
 
     if (!secao) {
-        console.error("Seção de reservas não encontrada!");
+        console.error("SeÃ§Ã£o de reservas nÃ£o encontrada!");
         return;
     }
 
@@ -393,7 +393,7 @@ function mostrarReservas() {
     lista.innerHTML = "";
 
     if (minhasReservas.length === 0) {
-        lista.innerHTML = "<p>Você ainda não possui reservas.</p>";
+        lista.innerHTML = "<p>VocÃª ainda nÃ£o possui reservas.</p>";
         return;
     }
 
@@ -408,11 +408,11 @@ function mostrarReservas() {
         cartao.innerHTML = `
             <h3>${reserva.estacionamento || "Estacionamento"}</h3>
 
-            <p>Data: ${reserva.data || "Não informada"}</p>
+            <p>Data: ${reserva.data || "NÃ£o informada"}</p>
 
-            <p>Chegada: ${reserva.chegada || "Não informada"}</p>
+            <p>Chegada: ${reserva.chegada || "NÃ£o informada"}</p>
 
-            <p>Saída: ${reserva.saida || "Não informada"}</p>
+            <p>SaÃ­da: ${reserva.saida || "NÃ£o informada"}</p>
 
             <p class="preco">
                 R$ ${valor.toFixed(2)}
