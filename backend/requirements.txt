@@ -1,6 +1,6 @@
-Flask
+flask
 flask-cors
-firebase-admin
 python-dotenv
-gunicorn
+firebase-admin
 mercadopago
+requests
