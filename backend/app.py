@@ -1,4 +1,5 @@
 import os
+import requests
 import firebase_admin
 import hmac
 import mercadopago
@@ -14,7 +15,7 @@ load_dotenv()
 app = Flask(__name__)
 CORS(app)
 
-# Conectar ao Firebase
+                      
 caminho_chave = os.getenv("FIREBASE_CREDENTIALS")
 
 credencial = credentials.Certificate(caminho_chave)
@@ -23,6 +24,60 @@ firebase_admin.initialize_app(credencial)
 
 db = firestore.client()
 
+                                               
+def avisar_telegram(reserva, evento):
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat = os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat:
+        app.logger.warning("Telegram não configurado")
+        return False
+    mensagem = (
+        f"SmartPark - {evento}\n"
+        f"Estacionamento: {reserva.get('estacionamento', '')}\n"
+        f"Data: {reserva.get('data', '')}\n"
+        f"Entrada: {reserva.get('chegada', '')}\n"
+        f"Saída: {reserva.get('saida', '')}"
+    )
+    try:
+        r = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat, "text": mensagem}, timeout=10
+        )
+        return r.ok and r.json().get("ok", False)
+    except requests.RequestException:
+        app.logger.warning("Falha no envio Telegram")
+        return False
+
+@app.route("/api/telegram/lembretes", methods=["POST"])
+def lembretes_telegram():
+    segredo = os.getenv("CRON_SECRET", "")
+    recebido = request.headers.get("Authorization", "")
+    if not segredo or not hmac.compare_digest(recebido, "Bearer " + segredo):
+        return jsonify({"erro": "Não autorizado"}), 401
+    agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
+    enviados = 0
+    for doc in db.collection("reservas").where("statusPagamento", "==", "approved").stream():
+        reserva = doc.to_dict()
+        for campo, hora, evento, registro in [
+            ("chegada", "chegada", "Entrada próxima", "entradaRegistrada"),
+            ("saida", "saida", "Saída próxima", "saidaRegistrada")
+        ]:
+            if reserva.get(registro):
+                continue
+            try:
+                horario = datetime.strptime(
+                    f"{reserva['data']} {reserva[hora]}", "%Y-%m-%d %H:%M"
+                ).replace(tzinfo=ZoneInfo("America/Sao_Paulo"))
+            except (ValueError, KeyError, TypeError):
+                continue
+            minutos = (horario - agora).total_seconds() / 60
+            flag = "telegram_" + campo
+            if 0 < minutos <= 15 and not reserva.get(flag):
+                if avisar_telegram(reserva, evento):
+                    doc.reference.update({flag: True})
+                    enviados += 1
+    return jsonify({"enviados": enviados})
+
 @app.route("/", methods=["GET"])
 def inicio():
     return jsonify({
@@ -30,7 +85,7 @@ def inicio():
     })
 
 
-# Listar estacionamentos
+                        
 @app.route("/api/estacionamentos", methods=["GET"])
 def listar_estacionamentos():
 
@@ -46,7 +101,7 @@ def listar_estacionamentos():
     return jsonify(estacionamentos)
 
 
-# Criar reserva
+               
 @app.route("/api/reservas", methods=["POST"])
 def criar_reserva():
 
@@ -57,13 +112,13 @@ def criar_reserva():
     chegada = dados.get("chegada")
     saida = dados.get("saida")
 
-    # Validar campos obrigatórios
+                                 
     if not all([estacionamento_id, data, chegada, saida]):
         return jsonify({
             "erro": "Preencha todos os campos da reserva."
         }), 400
 
-    # Validar data
+                  
     try:
         datetime.strptime(data, "%Y-%m-%d")
     except ValueError:
@@ -71,7 +126,7 @@ def criar_reserva():
             "erro": "Data inválida."
         }), 400
 
-    # Validar horários
+                      
     formato_hora = "%H:%M"
 
     try:
@@ -87,7 +142,7 @@ def criar_reserva():
             "erro": "A saída deve ser posterior à chegada."
         }), 400
 
-    # Referências do Firebase
+                             
     estacionamento_ref = db.collection(
         "estacionamentos"
     ).document(estacionamento_id)
@@ -99,7 +154,7 @@ def criar_reserva():
     @firestore.transactional
     def salvar_reserva(transaction):
 
-        # Consultar estacionamento
+                                  
         estacionamento_doc = estacionamento_ref.get(
             transaction=transaction
         )
@@ -115,7 +170,7 @@ def criar_reserva():
         if vagas <= 0:
             raise ValueError("Não existem vagas disponíveis.")
 
-        # Consultar reservas do mesmo estacionamento e dia
+                                                          
         consulta = (
             db.collection("reservas")
             .where("estacionamentoId", "==", estacionamento_id)
@@ -124,7 +179,7 @@ def criar_reserva():
 
         reservas_existentes = transaction.get(consulta)
 
-        # Verificar conflito de horários
+                                        
         for documento in reservas_existentes:
 
             reserva_existente = documento.to_dict()
@@ -142,12 +197,12 @@ def criar_reserva():
                     "Já existe uma reserva neste horário."
                 )
 
-        # Calcular valor no backend
+                                   
         minutos = (fim - inicio).total_seconds() / 60
         horas = minutos / 60
         valor = round(horas * preco_hora, 2)
 
-        # Criar reserva
+                       
         transaction.set(reserva_ref, {
             "estacionamentoId": estacionamento_id,
             "estacionamento": estacionamento.get("nome", ""),
@@ -161,7 +216,7 @@ def criar_reserva():
             "statusPagamento": "pending"
         })
 
-        # Atualizar vagas disponíveis
+                                     
         transaction.update(estacionamento_ref, {
             "vagasDisponiveis": vagas - 1
         })
@@ -176,6 +231,7 @@ def criar_reserva():
     try:
 
         resultado = salvar_reserva(transaction)
+        avisar_telegram({**resultado, "data": data, "chegada": chegada, "saida": saida}, "Vaga cadastrada")
 
         return jsonify({
             "mensagem": "Reserva criada com sucesso!",
@@ -196,9 +252,9 @@ def criar_reserva():
             "erro": "Não foi possível criar a reserva."
         }), 500
 
-# ==========================================
-# CRIAR PAGAMENTO - MERCADO PAGO
-# ==========================================
+                                            
+                                
+                                            
 
 @app.route("/api/pagamentos/criar", methods=["POST"])
 def criar_pagamento():
@@ -307,9 +363,9 @@ def criar_pagamento():
             "erro": "Erro interno ao criar pagamento."
         }), 500
 
-# ==========================================
-# CONFIRMAR PAGAMENTO - WEBHOOK MERCADO PAGO
-# ==========================================
+                                            
+                                            
+                                            
 
 @app.route("/api/pagamentos/webhook", methods=["POST"])
 def webhook_pagamento():
@@ -371,6 +427,9 @@ def webhook_pagamento():
         ):
             return jsonify({"erro": "Valor ou moeda do pagamento inválido."}), 400
 
+        if reserva.get("statusPagamento") != "approved":
+            avisar_telegram(reserva, "Pagamento realizado")
+
         reserva_ref.update({
             "statusPagamento": "approved",
             "status": "Confirmada",
@@ -386,9 +445,9 @@ def webhook_pagamento():
         return jsonify({"erro": "Erro ao confirmar pagamento."}), 500
 
 
-# ==========================================
-# AUTENTICAÇÃO DO ESP32
-# ==========================================
+                                            
+                       
+                                            
 
 def validar_dispositivo():
     segredo_servidor = os.getenv("DEVICE_SECRET")
@@ -399,9 +458,9 @@ def validar_dispositivo():
 
     return hmac.compare_digest(segredo_servidor, segredo_recebido)
 
-# ==========================================
-# SOLICITAÇÃO DE ENTRADA E SAÍDA
-# ==========================================
+                                            
+                                
+                                            
 
 @app.route("/api/iot/access-request", methods=["POST"])
 def solicitar_acesso():
@@ -457,8 +516,8 @@ def solicitar_acesso():
 
         agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
 
-        # SAÍDA: não bloquear a saída de um veículo
-        # que já teve a entrada registrada.
+                                                   
+                                           
         
         if tipo == "EXIT":
 
@@ -471,7 +530,7 @@ def solicitar_acesso():
             @firestore.transactional
             def registrar_saida(transaction):
 
-                # Ler os documentos dentro da transação
+                                                       
                 reserva_atual_doc = reserva_ref.get(
                     transaction=transaction
                 )
@@ -518,13 +577,13 @@ def solicitar_acesso():
 
                 novas_vagas = min(vagas + 1, total)
 
-                # Registrar a saída
+                                   
                 transaction.update(reserva_ref, {
                     "saidaRegistrada": True,
                     "saidaEm": agora
                 })
 
-                # Devolver a vaga
+                                 
                 transaction.update(estacionamento_ref, {
                     "vagasDisponiveis": novas_vagas
                 })
@@ -547,7 +606,7 @@ def solicitar_acesso():
                 "vagasDisponiveis": resultado["vagasDisponiveis"]
             }), 200
 
-        # ENTRADA: exige pagamento aprovado.
+                                            
         if reserva.get("statusPagamento") != "approved":
             return jsonify({
                 "authorized": False,
@@ -560,7 +619,7 @@ def solicitar_acesso():
                 "reason": "Entrada já registrada."
             }), 409
 
-        # Conferir data e horário da reserva.
+                                             
         data = reserva.get("data")
         chegada = reserva.get("chegada")
         saida = reserva.get("saida")
@@ -639,13 +698,13 @@ def obter_reserva_ativa():
             if reserva.get("saidaRegistrada", False):
                 continue
 
-            # Se já entrou, mantém essa reserva disponível
-            # para validar a saída.
+                                                          
+                                   
             if reserva.get("entradaRegistrada", False):
                 candidatas.append(documento.id)
                 continue
 
-            # Se ainda não entrou, verifica o horário reservado.
+                                                                
             try:
                 inicio = datetime.strptime(
                     f"{reserva.get('data')} {reserva.get('chegada')}",
@@ -691,9 +750,9 @@ def obter_reserva_ativa():
             "reason": "Erro interno ao localizar reserva."
         }), 500
 
-# ==========================================
-# RECEBER TELEMETRIA DO ESP32
-# ==========================================
+                                            
+                             
+                                            
 
 @app.route("/api/iot/telemetry", methods=["POST"])
 def receber_telemetria():
